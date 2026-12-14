@@ -27,7 +27,7 @@ kotlin {
     // executable): one JNI and native image transport for all (nativeMain)
     listOf(
         iosArm64(), iosSimulatorArm64(),
-        macosArm64(), macosX64(),
+        macosArm64(),
         linuxX64(), linuxArm64(),
         mingwX64(),
     ).forEach { target ->

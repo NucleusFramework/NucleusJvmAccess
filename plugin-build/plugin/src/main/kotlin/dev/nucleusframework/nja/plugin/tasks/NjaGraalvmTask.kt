@@ -15,9 +15,11 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * GraalVM CE for the build host: the release a graalvm-mobile kit ([kit]) is for (its `graalvm.tag`), or, without a kit
@@ -47,13 +49,25 @@ abstract class NjaGraalvmTask : DefaultTask() {
             GitHubReleases.resolve(UPSTREAM, release.getOrElse(NjaJdkMobileTask.LATEST), cacheDir.get().asFile, offline.get(), logger)
         }
         val dir = File(cacheDir.get().asFile, "$tag-${hostPlatform()}")
-        val home = homeIn(dir)
-        if (home == null || !File(home, nativeImageExecutable()).isFile) {
-            if (offline.get()) throw GradleException("NJA: offline, and GraalVM CE $tag isn't in Gradle's cache")
-            download(tag, dir)
+        // One download and extraction at a time: each Android ABI's task stages the same release, in parallel, and
+        // builds of other projects share Gradle's cache too
+        val home = exclusively(File(cacheDir.get().asFile, "$tag-${hostPlatform()}.lock")) {
+            val existing = homeIn(dir)
+            if (existing == null || !File(existing, nativeImageExecutable()).isFile) {
+                if (offline.get()) throw GradleException("NJA: offline, and GraalVM CE $tag isn't in Gradle's cache")
+                download(tag, dir)
+            }
+            homeIn(dir)!!
         }
-        homeFile.get().asFile.writeText(homeIn(dir)!!.canonicalPath)
+        homeFile.get().asFile.writeText(home.canonicalPath)
     }
+
+    // Locked in this JVM (its tasks run in parallel), then across processes with the file's lock
+    private fun <T> exclusively(lockFile: File, action: () -> T): T =
+        synchronized(LOCKS.computeIfAbsent(lockFile.canonicalPath) { Any() }) {
+            lockFile.parentFile.mkdirs()
+            RandomAccessFile(lockFile, "rw").use { file -> file.channel.lock().use { action() } }
+        }
 
     // Its home, once extracted: named in home.path (no symbolic links on Windows), or by the link `home` of earlier versions
     private fun homeIn(dir: File): File? =
@@ -90,6 +104,8 @@ abstract class NjaGraalvmTask : DefaultTask() {
     }
 
     companion object {
+        private val LOCKS = ConcurrentHashMap<String, Any>()
+
         const val UPSTREAM = "graalvm/graalvm-ce-builds"
         const val KIT_PROPERTIES = "graalvm-mobile.properties"
 
