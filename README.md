@@ -141,7 +141,7 @@ nucleusJvm {
 
 ## Kotlin/Native on the desktop
 
-macOS (`macosArm64`, `macosX64`), Linux (`linuxX64`, `linuxArm64`) and Windows (`mingwX64`) binaries don't link the
+macOS (`macosArm64`; Kotlin 2.5 dropped `macosX64`), Linux (`linuxX64`, `linuxArm64`) and Windows (`mingwX64`) binaries don't link the
 runtime: they load it when the app first calls a façade, from the `nja` directory next to the executable, or from
 `NJA_HOME` when it is set (a library embedded in another program):
 

@@ -111,6 +111,9 @@ class PsiSourceParser {
             val home = java.nio.file.Files.createTempDirectory("nja-psi").toFile().also { tmpHome = it }
             home.resolve("product-info.json").writeText("""{"buildNumber":"999.SNAPSHOT"}""")
             System.setProperty("idea.home.path", home.absolutePath)
+            // From Kotlin 2.5, IntelliJ's core expects its own kotlinx.coroutines fork, which kotlin-compiler-embeddable's
+            // dependencies don't bring (they bring kotlinx.coroutines itself): without it, no coroutine context
+            System.setProperty("ide.can.use.coroutines.fork", "false")
 
             val appEnv = KotlinCoreApplicationEnvironment.create(root, KotlinCoreApplicationEnvironmentMode.Production)
             appEnv.registerFileType(KotlinFileType.INSTANCE, "kt")

@@ -18,7 +18,6 @@ kotlin {
     iosArm64()
     // Kotlin/Native on the desktop: the same suites, the runtime next to the test executable
     macosArm64()
-    macosX64()
     linuxX64()
     linuxArm64()
     mingwX64()

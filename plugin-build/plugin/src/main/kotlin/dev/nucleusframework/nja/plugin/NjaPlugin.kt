@@ -39,6 +39,7 @@ import org.jetbrains.kotlin.konan.target.Family
 import org.jetbrains.kotlin.konan.target.KonanTarget
 import java.io.File
 import java.util.Properties
+import java.util.concurrent.Callable
 
 /** What runs the façades on a platform of the app (a JVM target runs them in its own JVM, whatever this says). */
 enum class NjaRuntimeType {
@@ -325,8 +326,16 @@ class NjaPlugin : Plugin<Project> {
         }
         // jdk-mobile's runtimes when the JVM runs the façades
         val jvmRuntimes = runtimes.zip(extension.androidRuntime) { m, type -> if (type == NjaRuntimeType.JVM) m else emptyMap() }
+        // Resolved by its value: a provider zipped from the extension's properties may carry no producer, and Gradle then
+        // drops the tasks it holds (#11)
+        val stagingTasks = Callable { staging.get() }
+        // The native images' objects, from the tasks that write them: an implicit dependency of the link
+        val imageObjectFiles = Callable {
+            if (!graal.get()) emptyList()
+            else extension.androidAbis.get().map { abi -> nativeImages.getValue(abiDirs.getValue(abi)).flatMap { it.objectFile } }
+        }
         val runtime = project.tasks.register("njaAndroidRuntime", NjaAndroidRuntimeTask::class.java) {
-            dependsOn(staging)
+            dependsOn(stagingTasks)
             javaHomes.set(jvmRuntimes.map { m -> m.mapValues { File(it.value, "lib").path } })
             javaHomeFiles.from(jvmRuntimes.map { m -> m.values.map { File(it, "lib") } })
             this.classPath.from(classPath)
@@ -347,14 +356,14 @@ class NjaPlugin : Plugin<Project> {
             }
         }
         val link = project.tasks.register("njaAndroidLink", NjaAndroidLinkTask::class.java) {
-            dependsOn(staging)
+            dependsOn(stagingTasks)
             this.runtimes.set(jvmRuntimes)
             runtimeFiles.from(jvmRuntimes.map { m -> m.values.flatMap { listOf(File(it, "static"), File(it, "include")) } })
             bridgeSource.fileProvider(bridge.map { File(it.outputs.files.singleFile, "nja_android.c") })
             nativeImage.set(graal)
             this.nativeImages.set(imageObjects.zip(graal) { m, isGraal -> if (isGraal) m else emptyMap() })
             kits.set(kitDirs.zip(graal) { m, isGraal -> if (isGraal) m else emptyMap() })
-            nativeImageFiles.from(imageObjects.zip(graal) { m, isGraal -> if (isGraal) m.values.map(::File) else emptyList() })
+            nativeImageFiles.from(imageObjectFiles)
             nativeImageBridgeSource.fileProvider(bridge.map { File(it.outputs.files.singleFile, "nja_android_graal.c") })
             ndkDirectory.set(project.provider { ndkDirectory(project) })
             outputDir.set(project.layout.buildDirectory.dir("generated/nja/android/jniLibs"))

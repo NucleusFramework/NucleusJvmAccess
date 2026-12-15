@@ -69,12 +69,23 @@ abstract class NjaNativeImageTask : DefaultTask() {
         val output = process.inputStream.bufferedReader().readText()
         if (process.waitFor() != 0) {
             logger.error(output)
-            throw GradleException("NJA: native-image failed for $target")
+            throw GradleException("NJA: native-image failed for $target" + crossArchitectureHint(target, output))
         }
         logger.info(output)
         val built = File(work, "tmp").walkTopDown().firstOrNull { it.name == "nja.o" }
             ?: throw GradleException("NJA: native-image wrote no object for $target")
         built.copyTo(objectFile.get().asFile, overwrite = true)
+    }
+
+    // native-image runs its C queries, compiled for the target, on this host: another architecture's need qemu-user
+    private fun crossArchitectureHint(target: String, output: String): String {
+        if (!output.contains("Missing CAP cache value")) return ""
+        val targetArch = if (target.endsWith("aarch64") || target.endsWith("arm64")) "aarch64" else "x86_64"
+        val hostArch = when (System.getProperty("os.arch")) { "aarch64", "arm64" -> "aarch64"; else -> "x86_64" }
+        if (targetArch == hostArch) return ""
+        return ". Its C queries for $targetArch run on this $hostArch host through qemu-user (binfmt), which seems missing: " +
+            "install it (Debian/Ubuntu: `sudo apt install qemu-user qemu-user-binfmt`, or `qemu-user-static binfmt-support` " +
+            "before Ubuntu 26.04), or leave ${targetArch.replace("aarch64", "arm64-v8a")} out of nucleusJvm.androidAbis"
     }
 
     private fun kitClassPath(properties: Properties, kitDir: File): List<File> =

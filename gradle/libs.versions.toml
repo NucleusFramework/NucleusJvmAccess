@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 agp = "9.1.1"
 kotlinx-coroutines = "1.11.0"
 androidx-test-runner = "1.7.0"
